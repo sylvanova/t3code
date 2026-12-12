@@ -8,6 +8,12 @@ Press `F6` or `Shift+F6` to cycle between visible workspace areas—the Threads 
 
 In a web browser, plain `F6` may focus the browser toolbar. Use `mod+F6` and `mod+Shift+F6` instead (`Cmd` on macOS, `Ctrl` elsewhere), or run **Focus Next / Previous Workspace Area** from the command palette.
 
+## Switch threads directly
+
+In the desktop app, press `Ctrl+G` from chat to open the thread switcher. It starts on the current thread and includes loaded threads in collapsed groups within the current project scope. The order and status labels stay fixed until the switcher closes.
+
+Use `Up` and `Down` or type words from the title, project or status. Press `Enter` to open the selection or `Escape` to return without switching. Terminal input, previews and configured shortcuts take precedence.
+
 ## Browse threads and settings
 
 - `Tab`: Moves through each thread row and its actions.

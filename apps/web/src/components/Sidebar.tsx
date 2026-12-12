@@ -1,3 +1,4 @@
+import { ThreadSwitcher, type SwitchThread } from "./sidebar/ThreadSwitcher";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -217,6 +218,7 @@ import {
   orderItemsByPreferredIds,
   planSidebarThreadDrop,
   reduceSidebarProjectScopeMenuState,
+  resolveThreadStatusPill,
   resolveAdjacentThreadId,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
@@ -3166,6 +3168,51 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       handleThreadContextMenu(threadRef, position, source, true),
   );
 
+  const [switchThreads, setSwitchThreads] = useState<SwitchThread[] | null>(null);
+  const openThreadSwitcher = useStableCallback(() => {
+    // Freeze the order while choosing. A status change can move a sidebar row.
+    const groups = {
+      pinned: gt`Pinned`,
+      active: gt`Active`,
+      working: gt`Working`,
+      snoozed: gt`Snoozed`,
+      settled: gt`Settled`,
+    };
+    const candidates =
+      projectFolders === null
+        ? searchableThreads
+        : [
+            ...pinnedThreads,
+            ...projectFolders.flatMap((folder) => [...folder.threads, ...folder.hiddenThreads]),
+            ...workingThreads,
+            ...snoozedThreads,
+            ...settledThreads,
+          ];
+    setSwitchThreads(
+      candidates.map((thread) => {
+        const key = threadShellKey(thread);
+        const section = sectionByThreadKey.get(key);
+        const status = resolveThreadStatusPill({ thread });
+        const group = section && !(section === "working" && status) ? groups[section] : null;
+        const project =
+          projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ??
+          searchProjectTitleOf(thread);
+        const context = [
+          project,
+          searchEnvironmentLabelOf?.(thread),
+          group,
+          status && messages(status.label),
+        ];
+        return {
+          key,
+          title: thread.title || gt`Untitled thread`,
+          description: [...new Set(context.filter(Boolean))].join(", "),
+          current: key === routeRowThreadKey,
+        };
+      }),
+    );
+  });
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window keydown for thread navigation shortcuts using the current thread list
   useEffect(() => {
     const onWindowKeyDown = (event: KeyboardEvent, capture: boolean) => {
@@ -3173,6 +3220,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
       if (isInsideKeybindingCapture(event.target)) return;
+      if (switchThreads !== null) return;
+      if (
+        capture &&
+        isElectron &&
+        !event.isComposing &&
+        event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        event.key.toLowerCase() === "g"
+      ) {
+        const context = threadShortcutContext(routeThreadRef);
+        if (
+          context.terminalFocus ||
+          context.previewFocus ||
+          (event.target instanceof Element &&
+            event.target.closest(
+              '[role="dialog"],[role="alertdialog"],[role="menu"],[data-app-modal]',
+            )) ||
+          resolveShortcutCommand(event, keybindings, {
+            platform: navigator.platform,
+            readContext: () => context,
+          }) !== null
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        openThreadSwitcher();
+        return;
+      }
       const command = resolveShortcutCommand(event, keybindings, {
         platform: navigator.platform,
         matchCommand: (candidate) =>
@@ -3221,6 +3298,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       window.removeEventListener("keydown", onBubbleKeyDown);
     };
   }, [
+    switchThreads,
+    openThreadSwitcher,
     draftIdByRowKey,
     keybindings,
     navigateToDraft,
@@ -3284,6 +3363,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
+      {switchThreads && (
+        <ThreadSwitcher
+          threads={switchThreads}
+          close={() => setSwitchThreads(null)}
+          select={(key) => {
+            const thread = searchableThreads.find((candidate) => threadShellKey(candidate) === key);
+            if (!thread) return;
+            void navigateToThread(scopeThreadRef(thread.environmentId, thread.id));
+          }}
+        />
+      )}
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}
