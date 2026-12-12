@@ -175,3 +175,20 @@ describe("composer menu arrows", () => {
     },
   );
 });
+
+describe.each([true, false])("message review enabled: %s", (enabled) => {
+  it.each(["ArrowUp", "ArrowDown"])("reserves the correct modifier for history on %s", (key) => {
+    const { input } = setup("", true);
+    const readPromptHistory = vi.fn(input.readPromptHistory);
+    const handle = composerCommandKeyHandler({
+      ...input,
+      messageReviewEnabled: enabled,
+      readPromptHistory,
+      canRecallPromptHistory: () => true,
+    });
+    handle(key, { ...keyEvent(key, false), altKey: !enabled });
+    expect(readPromptHistory).not.toHaveBeenCalled();
+    handle(key, { ...keyEvent(key, false), altKey: enabled });
+    expect(readPromptHistory).toHaveBeenCalledOnce();
+  });
+});

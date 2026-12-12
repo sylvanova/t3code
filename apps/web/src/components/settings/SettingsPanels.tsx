@@ -38,6 +38,7 @@ import { createModelSelection, pickModelSelection } from "@t3tools/shared/model"
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
+import { useMessageReviewEnabled } from "../chat/useMessageReview";
 import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
@@ -1251,6 +1252,7 @@ export function GeneralSettingsPanel() {
 }
 
 export function ChatSettingsPanel() {
+  const [review, setReview] = useMessageReviewEnabled();
   const setting = useSearchableSetting();
   const gt = useGT();
   const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
@@ -1268,6 +1270,17 @@ export function ChatSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="composer" title={gt`Composer`}>
+        <SettingsRow
+          {...setting("message-review")}
+          description={gt`Read messages with Up and Down in an empty composer. Press Alt+1 through Alt+0 twice to open a message.`}
+          control={
+            <Switch
+              aria-label={gt`Message review`}
+              checked={review}
+              onCheckedChange={(checked) => setReview(Boolean(checked))}
+            />
+          }
+        />
         <SettingsRow
           {...setting("composer-rich-text")}
           description={gt`Show formatted Markdown as you type.`}

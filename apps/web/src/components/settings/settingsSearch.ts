@@ -886,6 +886,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
+    id: "message-review",
+    title: msg("Message review"),
+    to: "/settings/chat",
+    searchTerms: [msg("screen reader accessibility keyboard history")],
+  },
+  {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
     to: "/settings/chat",

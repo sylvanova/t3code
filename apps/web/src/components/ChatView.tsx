@@ -507,37 +507,53 @@ function createPromptHistoryReader(input: {
   readonly renderedRows: ReturnType<typeof useQuietThreadVisibleTurnItems>;
 }) {
   const { threadRef, entries, renderedRows } = input;
-  return (): ComposerPromptHistory => {
+  return (includeReplies = false): ComposerPromptHistory => {
     const history =
       threadRef && appAtomRegistry.get(environmentThreadDetails.historyAtom(threadRef));
-    const rows =
-      threadRef &&
-      appAtomRegistry.get(environmentThreadDetails.quietVisibleTurnItemsAtom(threadRef));
-    // A completed page can reach the store before React commits its timeline entries.
-    const currentEntries =
-      rows === null || rows === renderedRows
-        ? entries
-        : deriveTimelineEntriesFromVisibleTurnItems({
-            visibleTurnItems: rows.filter(isCompleteTurnItemRow),
-            optimisticMessages: [],
-            anchoredMessages: entries.flatMap((entry) =>
-              entry.kind === "message" && entry.projectedItem === undefined ? [entry.message] : [],
+    // The quiet projection omits assistant text. Read the full timeline on demand
+    // without subscribing the composer to streaming updates.
+    const reuseEntries =
+      !threadRef ||
+      (!includeReplies &&
+        appAtomRegistry.get(environmentThreadDetails.quietVisibleTurnItemsAtom(threadRef)) ===
+          renderedRows);
+    const currentEntries = reuseEntries
+      ? entries
+      : deriveTimelineEntriesFromVisibleTurnItems({
+          visibleTurnItems: appAtomRegistry
+            .get(environmentThreadDetails.visibleTurnItemsAtom(threadRef))
+            .filter(
+              ({ item }) =>
+                item.type === "user_message" ||
+                item.type === "user_input_request" ||
+                (includeReplies && item.type === "assistant_message"),
             ),
-          });
+          optimisticMessages: [],
+          anchoredMessages: entries.flatMap((entry) =>
+            entry.kind === "message" && entry.projectedItem === undefined ? [entry.message] : [],
+          ),
+        });
     // Recall stops at the newest gap until it has loaded the prompts inside it.
     const gap = history?.gaps?.at(-1);
     const cursor = gap?.cursor ?? (history?.hasMoreHistory ? history.historyCursor : null);
+    const messages = currentEntries.flatMap((entry) =>
+      entry.kind === "message" &&
+      (gap === undefined ||
+        entry.projectedItem === undefined ||
+        entry.projectedItem.item.ordinal >= gap.ordinal)
+        ? [entry.message]
+        : [],
+    );
     return {
-      entries: buildComposerPromptHistoryEntries(
-        currentEntries.flatMap((entry) =>
-          entry.kind === "message" &&
-          (gap === undefined ||
-            entry.projectedItem === undefined ||
-            entry.projectedItem.item.ordinal >= gap.ordinal)
-            ? [entry.message]
-            : [],
-        ),
-      ),
+      entries: includeReplies ? [] : buildComposerPromptHistoryEntries(messages),
+      ...(includeReplies
+        ? {
+            messages: messages.filter(
+              (message) =>
+                !message.idleCompaction && (message.text.trim() || message.attachments?.length),
+            ),
+          }
+        : {}),
       earlier:
         threadRef && cursor !== null
           ? {
@@ -3180,6 +3196,12 @@ export default function ChatView(props: ChatViewProps) {
         composerRef.current?.isCaretAtStart() === true &&
         queuedRunsControlRef.current?.editLatest(event.repeat) === true,
       "thread.stop": ({ event }) => {
+        if (
+          event.key === "Escape" &&
+          event.target instanceof Element &&
+          event.target.closest("[data-reviewing-message]")
+        )
+          return false;
         if (!canInterruptRunningThread) return false;
         if (!event.repeat) void onInterruptStable();
       },

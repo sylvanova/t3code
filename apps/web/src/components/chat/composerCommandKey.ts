@@ -44,6 +44,7 @@ export function composerCommandKeyHandler(input: {
   readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
   readonly isSoftwareKeyboardOpen: boolean;
   readonly isLiteralPendingAnswer: boolean;
+  readonly messageReviewEnabled?: boolean;
   readonly readPromptHistory: ChatComposerProps["readPromptHistory"];
   readonly canRecallPromptHistory: (targetKey: string, edge: "start" | "end") => boolean;
   readonly pendingPromptHistoryRef: RefObject<{ targetKey: string } | null>;
@@ -103,6 +104,7 @@ export function composerCommandKeyHandler(input: {
     isSoftwareKeyboardOpen,
     isLiteralPendingAnswer,
     readPromptHistory,
+    messageReviewEnabled = false,
     canRecallPromptHistory,
     pendingPromptHistoryRef,
     promptHistoryPositionRef,
@@ -150,7 +152,13 @@ export function composerCommandKeyHandler(input: {
     direction: "backward" | "forward",
     event: KeyboardEvent,
   ): boolean => {
-    if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) {
+    if (
+      event.shiftKey ||
+      event.altKey !== messageReviewEnabled ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.isComposing
+    ) {
       return false;
     }
     const edge = direction === "backward" ? "start" : "end";

@@ -79,9 +79,15 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).
 
+## Review messages
+
+With **Settings → Chat → Message review** enabled (the default), press `Up` in the empty message box to hear the latest message. Focus stays in the box. Use `Up` for older messages and `Down` for newer ones. `Home` and `End` jump to the first loaded and latest messages. Press `Enter` to open the selected text for reading or copying. Press `Escape` to return to the message box.
+
+In the desktop message box, `Alt+1` through `Alt+0` read the ten most recent messages, newest first, including your own. Press the same shortcut twice quickly to open the text. A draft stays intact.
+
 ## Recall a sent prompt
 
-On web and desktop, press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
+Press `Alt+Up` in an empty composer to recall earlier prompts in the thread. Editing a queued message takes priority when available. Older prompts load as you reach them. Press `Alt+Down` to move forward. With message review disabled, use `Up` and `Down` without Alt. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
 
 ## Suggested next prompt
 
