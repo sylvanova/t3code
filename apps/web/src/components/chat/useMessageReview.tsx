@@ -1,7 +1,7 @@
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import type { ChatMessage } from "../../types";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
@@ -24,8 +24,10 @@ export function useMessageReview(
   const [detail, setDetail] = useState<Selection | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const origin = useRef<HTMLElement>(null);
-  const live = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useState<Selection | null>(null);
+  const option = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState<
+    (Selection & { sequence: number; position?: number; size?: number }) | null
+  >(null);
   const last = useRef<{ key: string; id: string; time: number } | null>(null);
   const generation = useRef(0);
   const [owner, setOwner] = useState(thread);
@@ -39,17 +41,16 @@ export function useMessageReview(
     generation.current++;
     setCurrent(null);
     last.current = null;
-    if (live.current) live.current.textContent = "";
   }
 
-  function announce(text: string) {
-    const node = live.current;
-    if (!node) return;
-    const turn = generation.current;
-    node.textContent = "";
-    requestAnimationFrame(() => {
-      if (turn === generation.current && node.isConnected) node.textContent = text;
-    });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move DOM focus after the selected option mounts so screen readers announce the message.
+  useLayoutEffect(() => {
+    if (current) option.current?.focus({ preventScroll: true });
+  }, [current]);
+
+  function leave() {
+    reset();
+    origin.current?.focus({ preventScroll: true });
   }
 
   function describe(message: ChatMessage): Selection {
@@ -69,23 +70,23 @@ export function useMessageReview(
       event.defaultPrevented ||
       event.nativeEvent.isComposing ||
       !(event.target instanceof HTMLElement) ||
-      !event.target.closest('[data-testid="composer-editor"]')
+      !event.target.closest('[data-testid="composer-editor"], [data-review-option]')
     )
       return;
     const { key, altKey, shiftKey, ctrlKey, metaKey } = event;
     if (key === "Alt") return;
     const plain = !altKey && !shiftKey && !ctrlKey && !metaKey;
     const digit = altKey && !shiftKey && !ctrlKey && !metaKey && /^[0-9]$/.test(key);
-    const selected = current;
+    const selected = event.target === option.current ? current : null;
     const step = plain && (key === "ArrowUp" || key === "ArrowDown");
     const open = selected && plain && key === "Enter";
     const exit = selected && plain && key === "Escape";
     const edge = selected && plain && (key === "Home" || key === "End");
     if (
       !digit &&
-      (!(step || open || exit || edge) || !empty() || (!selected && key === "ArrowDown"))
+      !(open || exit || edge || (step && (selected || (key === "ArrowUp" && empty()))))
     ) {
-      reset();
+      if (!selected) reset();
       return;
     }
     event.preventDefault();
@@ -93,10 +94,15 @@ export function useMessageReview(
     if (digit && event.repeat) return;
     const editor = event.target;
     const turn = ++generation.current;
-    const region = live.current;
+    if (!selected) origin.current = editor;
+    function show(item: Selection, range?: { position: number; size: number }) {
+      setCurrent({ ...item, ...range, sequence: turn });
+    }
+    function boundary(text: string) {
+      show({ id: selected?.id ?? "", author: "", text });
+    }
     function inspect(item: Selection) {
       reset();
-      origin.current = editor;
       setDetail(item);
     }
     if (open) {
@@ -104,8 +110,7 @@ export function useMessageReview(
       return inspect(latest ? describe(latest) : selected);
     }
     if (exit) {
-      reset();
-      announce(gt`Message box`);
+      leave();
       return;
     }
     const previous = last.current;
@@ -126,22 +131,22 @@ export function useMessageReview(
           .load()
           .then(() => {
             if (
-              region === live.current &&
+              editor.isConnected &&
               turn === generation.current &&
               editor === document.activeElement
             )
               move(readHistory(true), true);
           })
           .catch(() => {
-            if (region === live.current && turn === generation.current)
-              announce(gt`Could not load earlier messages`);
+            if (editor === document.activeElement && turn === generation.current)
+              boundary(gt`Could not load earlier messages`);
           });
         return;
       }
       const message = messages[index];
       if (!message) {
-        if (key === "ArrowDown") reset();
-        announce(key === "ArrowDown" ? gt`Message box` : gt`No earlier message`);
+        if (key === "ArrowDown") leave();
+        else boundary(gt`No earlier message`);
         return;
       }
       const item = describe(message);
@@ -150,8 +155,7 @@ export function useMessageReview(
         return;
       }
       if (digit) last.current = { key, id: item.id, time };
-      if (!digit || selected) setCurrent(item);
-      announce(item.author + ". " + item.text);
+      show(item, { position: index + 1, size: messages.length });
     }
     move(readHistory(true));
   }
@@ -163,7 +167,31 @@ export function useMessageReview(
     reset,
     view: enabled ? (
       <>
-        <div key={thread} ref={live} className="sr-only" aria-live="assertive" aria-atomic="true" />
+        {current && (
+          <div role="listbox" aria-label={gt`Message review`} className="w-full min-w-0">
+            <div
+              key={current.sequence}
+              ref={option}
+              role="option"
+              aria-selected="true"
+              aria-posinset={current.position}
+              aria-setsize={current.size}
+              data-review-option=""
+              tabIndex={-1}
+              className="max-h-36 overflow-auto rounded-md bg-muted p-2 text-sm whitespace-pre-wrap break-words focus:outline-2 focus:outline-ring"
+              onBlur={(event) => {
+                if (
+                  event.relatedTarget instanceof Element &&
+                  !event.relatedTarget.closest("[data-review-option]")
+                )
+                  reset();
+              }}
+            >
+              {current.author && <strong>{current.author}. </strong>}
+              {current.text}
+            </div>
+          </div>
+        )}
         {detail && (
           <Dialog
             open

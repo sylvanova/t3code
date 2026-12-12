@@ -81,9 +81,9 @@ Quoted text and comments count toward the message length limit and are preserved
 
 ## Review messages
 
-With **Settings → Chat → Message review** enabled (the default), press `Up` in the empty message box to hear the latest message. Focus stays in the box. Use `Up` for older messages and `Down` for newer ones. `Home` and `End` jump to the first loaded and latest messages. Press `Enter` to open the selected text for reading or copying. Press `Escape` to return to the message box.
+With **Settings → Chat → Message review** enabled (the default), press `Up` in the empty message box to hear the latest message. Focus moves to the selected message above the box. Use `Up` for older messages and `Down` for newer ones. `Home` and `End` jump to the first loaded and latest messages. Press `Enter` to open the selected text for reading or copying. Press `Escape` or move down past the newest message to return to the message box.
 
-In the desktop message box, `Alt+1` through `Alt+0` read the ten most recent messages, newest first, including your own. Press the same shortcut twice quickly to open the text. A draft stays intact.
+In the desktop message box, `Alt+1` through `Alt+0` focus the ten most recent messages, newest first, including your own. Press the same shortcut twice quickly to open the text. A draft stays intact.
 
 ## Recall a sent prompt
 

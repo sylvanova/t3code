@@ -4223,7 +4223,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           event.target.closest('[data-testid="composer-editor"]')
         ) {
           pendingPromptHistoryRef.current = null;
-          review.reset();
+          if (!(
+            event.relatedTarget instanceof Element &&
+            event.relatedTarget.closest("[data-review-option]")
+          ))
+            review.reset();
           onTypingGuardBlur();
         }
         scheduleComposerCollapseCheck();
