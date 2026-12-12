@@ -3,7 +3,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-react";
 
 import completionUrl from "./assets/notification-completion.mp3";
-import messageUrl from "./assets/snap-shot-whoosh.mp3?url";
+import messageUrl from "./assets/notification-message.wav?url";
 import inputUrl from "./assets/notification-input.mp3";
 
 type NotificationMode = ClientSettings["notificationMode"];

@@ -89,7 +89,7 @@ In the desktop message box, `Alt+1` through `Alt+0` focus the ten most recent me
 
 Assistant messages use the rendered text for focus and the read-only text dialog. **Copy message** keeps the original Markdown.
 
-With sound enabled under **Thread notifications**, a short pop signals new assistant messages in the open conversation. Additional text in a streaming message stays silent. The completion chime follows separately. Other threads retain their usual completion and attention alerts.
+With sound enabled under **Thread notifications**, a soft single note signals new assistant messages in the open conversation. Additional text in a streaming message stays silent. The completion chime follows separately. Other threads retain their usual completion and attention alerts.
 
 ## Recall a sent prompt
 
