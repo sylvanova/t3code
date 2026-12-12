@@ -87,6 +87,10 @@ Press `Menu` (the Applications key) or `Shift+F10` on a focused message to open 
 
 In the desktop message box, `Alt+1` through `Alt+0` focus the ten most recent messages, newest first, including your own. Press the same shortcut twice quickly to open the text. A draft stays intact.
 
+Assistant messages use the rendered text for focus and the read-only text dialog. **Copy message** keeps the original Markdown.
+
+With sound enabled under **Thread notifications**, a short pop signals new assistant messages in the open conversation. Additional text in a streaming message stays silent. The completion chime follows separately. Other threads retain their usual completion and attention alerts.
+
 ## Recall a sent prompt
 
 Press `Alt+Up` in an empty composer to recall earlier prompts in the thread. Editing a queued message takes priority when available. Older prompts load as you reach them. Press `Alt+Down` to move forward. With message review disabled, use `Up` and `Down` without Alt. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.

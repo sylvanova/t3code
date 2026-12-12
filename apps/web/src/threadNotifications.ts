@@ -3,6 +3,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-react";
 
 import completionUrl from "./assets/notification-completion.mp3";
+import messageUrl from "./assets/snap-shot-whoosh.mp3?url";
 import inputUrl from "./assets/notification-input.mp3";
 
 type NotificationMode = ClientSettings["notificationMode"];
@@ -108,28 +109,35 @@ export function unlockNotificationAudio() {
   void audioContext.resume().catch(() => undefined);
   if (!firstUnlock) return;
   // Fetch and decode during interaction so the first alert is ready when the thread finishes.
-  for (const url of [completionUrl, inputUrl]) {
+  for (const url of [completionUrl, inputUrl, messageUrl]) {
     void loadNotificationBuffer(audioContext, url).catch(() => undefined);
   }
 }
 
 export async function playNotificationSound(
-  kind: "completion" | "input",
+  kind: "completion" | "input" | "message",
   shouldPlay: () => boolean,
 ) {
   if (!audioContext || audioContext.state !== "running") return;
   const context = audioContext;
-  const url = kind === "completion" ? completionUrl : inputUrl;
+  const url = kind === "message" ? messageUrl : kind === "completion" ? completionUrl : inputUrl;
   try {
     const decoded = await loadNotificationBuffer(context, url);
     if (!shouldPlay() || context.state !== "running") return;
-    // Coalesce same-sound bursts after decode to avoid clipping; input and completion alerts keep separate slots.
+    // Coalesce same-sound bursts after decode to avoid clipping; each alert kind keeps a separate slot.
     if (context.currentTime < (playingUntil.get(url) ?? 0)) return;
     const source = context.createBufferSource();
     source.buffer = decoded;
     source.connect(context.destination);
-    source.start();
-    playingUntil.set(url, context.currentTime + decoded.duration);
+    // A quick reply and its completion can land in the same frame.
+    // Keep input requests immediate, and separate the two conversation cues.
+    const otherEnd = playingUntil.get(kind === "message" ? completionUrl : messageUrl) ?? 0;
+    const start =
+      kind === "input" || !otherEnd
+        ? context.currentTime
+        : Math.max(context.currentTime, otherEnd + 0.08);
+    source.start(start);
+    playingUntil.set(url, start + decoded.duration);
   } catch {
     // A failed load is retried on the next alert.
   }

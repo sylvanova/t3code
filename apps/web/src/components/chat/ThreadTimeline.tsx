@@ -1,5 +1,8 @@
+import { getClientSettings } from "../../hooks/useSettings";
+import { hasNotificationSound, playNotificationSound } from "../../threadNotifications";
+import { nextMessageSound, type MessageSoundCursor } from "./messageSound";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { type ComponentProps, useLayoutEffect } from "react";
+import { type ComponentProps, useLayoutEffect, useRef, useEffect } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
 import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
 import { useTimelineVisibleTurnItems } from "../../state/entities";
@@ -45,6 +48,23 @@ export function ThreadTimeline({
     },
     remembered,
   );
+  const cursor = useRef<MessageSoundCursor | null>(null);
+  const listen =
+    !syncing &&
+    !detailLoading &&
+    timelineProps.announceTurnStatus !== false &&
+    draftEntries === null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Play a sound for a new reply in the displayed thread, independently of live-region speech.
+  useEffect(() => {
+    if (!listen || !activeThreadKey) {
+      cursor.current = null;
+      return;
+    }
+    const next = nextMessageSound(cursor.current, activeThreadKey, visibleTurnItems);
+    cursor.current = next.cursor;
+    const audible = () => hasNotificationSound(getClientSettings().notificationMode);
+    if (next.play && audible()) void playNotificationSound("message", audible);
+  }, [listen, activeThreadKey, visibleTurnItems]);
   const entries = draftEntries ?? serverEntries;
   const displayedEntries = resolveThreadSwitchTimeline({
     loading: entries.length === 0 && syncing,

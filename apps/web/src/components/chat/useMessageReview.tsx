@@ -61,7 +61,7 @@ export function useMessageReview(
       id: message.id,
       author,
       text:
-        (message.streaming &&
+        (message.role === "assistant" &&
           row?.querySelector<HTMLElement>('[data-thread-find-text="true"]')?.innerText.trim()) ||
         display.text.trim() ||
         gt`Attachment`,
@@ -150,7 +150,7 @@ export function useMessageReview(
     );
     if (!node.isConnected || node.dataset.messageId !== message.id) return;
     if (action === "open") setDetail(describe(message, node));
-    else if (action === "copy") void copyToClipboard(describe(message, node).text);
+    else if (action === "copy") void copyToClipboard(resolveUserMessagePresentation(message).text);
     else if (action != null) buttons[Number(action)]?.click();
   }
   function context(event: MouseEvent) {
