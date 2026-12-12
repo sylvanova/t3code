@@ -1,3 +1,4 @@
+import { useMessageReview, type MessageReviewHandle } from "./useMessageReview";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -250,6 +251,7 @@ export interface MessagesTimelineHistoryControls {
 }
 
 interface MessagesTimelineProps {
+  messageReviewRef?: React.RefObject<MessageReviewHandle | null>;
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
   respondingRequestIds?: TimelineRowSharedState["respondingRequestIds"];
@@ -391,6 +393,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
 }
 
 const ConversationTimeline = memo(function ConversationTimeline({
+  messageReviewRef,
   pendingApprovals = EMPTY_PENDING_APPROVALS,
   heldApprovalRequestIds,
   respondingRequestIds = EMPTY_RESPONDING_REQUEST_IDS,
@@ -910,7 +913,31 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // last messages mounted lets heading navigation wrap to either end.
   const firstMessageRow = rows.find(isMessageRow);
   const lastMessageRow = rows.findLast(isMessageRow);
+  const review = useMessageReview(
+    messageReviewRef,
+    listIdentityKey,
+    rows,
+    timelineViewportElement,
+    (index) => {
+      navigateTimeline();
+      const row = rows[index];
+      if (
+        row &&
+        timelineViewportElement?.querySelector(
+          '[data-timeline-row-id="' + CSS.escape(row.id) + '"]',
+        )
+      )
+        return;
+      void listRef.current?.scrollToIndex({
+        index,
+        animated: false,
+        viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+      });
+    },
+    historyControls,
+  );
   const alwaysRenderKeys = [
+    ...review.pins,
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
@@ -1705,10 +1732,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
   return (
     <TooltipProvider>
       {activityAnnouncer}
+      {review.dialog}
       <MarkdownFindContext value={findActive}>
         <TimelineRowActivityCtx value={activityState}>
           <TooltipScrollDismissArea
             ref={attachTimelineViewportElement}
+            onKeyDownCapture={review.handle}
+            onContextMenu={review.context}
+            onBlurCapture={review.blur}
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
           >
@@ -1726,6 +1757,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
             ) : null}
             <LegendList<MessagesTimelineRow>
               ref={setTimelineList}
+              role="list"
+              aria-label={gt`Messages`}
               data={rows}
               extraData={listExtraData}
               keyExtractor={keyExtractor}
@@ -1982,6 +2015,8 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           ? "group/assistant"
           : null,
       )}
+      role={isMessageRow(row) ? "listitem" : undefined}
+      tabIndex={isMessageRow(row) ? -1 : undefined}
       data-timeline-row-id={row.id}
       data-timeline-row-kind={row.kind}
       data-message-id={

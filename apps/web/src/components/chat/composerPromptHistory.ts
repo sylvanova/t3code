@@ -42,7 +42,6 @@ interface ComposerPromptHistoryEntry {
 }
 
 export interface ComposerPromptHistory {
-  readonly messages?: ReadonlyArray<import("../../types").ChatMessage>;
   readonly entries: ReadonlyArray<ComposerPromptHistoryEntry>;
   readonly earlier: {
     readonly cursor: string;

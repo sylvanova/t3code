@@ -1,4 +1,4 @@
-import { useMessageReview } from "./useMessageReview";
+import { useMessageReviewEnabled, type MessageReviewHandle } from "./useMessageReview";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -448,7 +448,8 @@ export interface ChatComposerProps {
   activeThreadId: ThreadId | null;
   activeThread: Thread | undefined;
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
-  readPromptHistory: (includeReplies?: boolean) => ComposerPromptHistory;
+  messageReviewRef?: React.RefObject<MessageReviewHandle | null>;
+  readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
 
@@ -630,6 +631,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     activeThread,
     activeThreadRuns,
+    messageReviewRef,
     readPromptHistory,
     forceExpandedOnMobile,
     projectSelectionRequired,
@@ -2761,16 +2763,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerEditorRef.current?.isCaretOnVisualEdge(edge) === true,
   );
 
-  const review = useMessageReview(
-    composerDraftTargetKey,
-    readPromptHistory,
-    () =>
-      !composerSendHeld &&
-      !isLiteralPendingAnswer &&
-      promptRef.current.length === 0 &&
-      canRecallPromptHistory(composerDraftTargetKey, "start"),
-  );
-
+  const [messageReviewEnabled] = useMessageReviewEnabled();
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem?: boolean) => {
     if (key === "Escape" && composerSendHeld && !event.isComposing) {
       cancelHeldSend();
@@ -2788,7 +2781,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isSoftwareKeyboardOpen,
       isLiteralPendingAnswer,
       readPromptHistory,
-      messageReviewEnabled: review.enabled,
+      messageReviewEnabled,
       canRecallPromptHistory,
       pendingPromptHistoryRef,
       promptHistoryPositionRef,
@@ -4182,9 +4175,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   return (
     <form
       ref={composerFormRef}
-      onKeyDownCapture={review.handle}
-      data-reviewing-message={review.active || undefined}
-      onInputCapture={review.reset}
+      onKeyDownCapture={(event) => {
+        if (
+          !messageReviewEnabled ||
+          !(event.target instanceof HTMLElement) ||
+          !event.target.matches('[data-testid="composer-editor"]')
+        )
+          return;
+        if (
+          event.key === "ArrowUp" &&
+          (composerSendHeld ||
+            isLiteralPendingAnswer ||
+            promptRef.current.length !== 0 ||
+            !canRecallPromptHistory(composerDraftTargetKey, "start"))
+        )
+          return;
+        messageReviewRef?.current?.start(
+          event,
+          isMobileViewport ? expandMobileComposerStable : undefined,
+        );
+      }}
       onSubmit={submitComposerStable}
       onKeyDown={(event) => {
         if (
@@ -4223,11 +4233,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           event.target.closest('[data-testid="composer-editor"]')
         ) {
           pendingPromptHistoryRef.current = null;
-          if (!(
-            event.relatedTarget instanceof Element &&
-            event.relatedTarget.closest("[data-review-option]")
-          ))
-            review.reset();
           onTypingGuardBlur();
         }
         scheduleComposerCollapseCheck();
@@ -4252,7 +4257,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
     >
-      {review.view}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />

@@ -1,3 +1,4 @@
+import type { MessageReviewHandle } from "./chat/useMessageReview";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -507,53 +508,37 @@ function createPromptHistoryReader(input: {
   readonly renderedRows: ReturnType<typeof useQuietThreadVisibleTurnItems>;
 }) {
   const { threadRef, entries, renderedRows } = input;
-  return (includeReplies = false): ComposerPromptHistory => {
+  return (): ComposerPromptHistory => {
     const history =
       threadRef && appAtomRegistry.get(environmentThreadDetails.historyAtom(threadRef));
-    // The quiet projection omits assistant text. Read the full timeline on demand
-    // without subscribing the composer to streaming updates.
-    const reuseEntries =
-      !threadRef ||
-      (!includeReplies &&
-        appAtomRegistry.get(environmentThreadDetails.quietVisibleTurnItemsAtom(threadRef)) ===
-          renderedRows);
-    const currentEntries = reuseEntries
-      ? entries
-      : deriveTimelineEntriesFromVisibleTurnItems({
-          visibleTurnItems: appAtomRegistry
-            .get(environmentThreadDetails.visibleTurnItemsAtom(threadRef))
-            .filter(
-              ({ item }) =>
-                item.type === "user_message" ||
-                item.type === "user_input_request" ||
-                (includeReplies && item.type === "assistant_message"),
+    const rows =
+      threadRef &&
+      appAtomRegistry.get(environmentThreadDetails.quietVisibleTurnItemsAtom(threadRef));
+    // A completed page can reach the store before React commits its timeline entries.
+    const currentEntries =
+      rows === null || rows === renderedRows
+        ? entries
+        : deriveTimelineEntriesFromVisibleTurnItems({
+            visibleTurnItems: rows.filter(isCompleteTurnItemRow),
+            optimisticMessages: [],
+            anchoredMessages: entries.flatMap((entry) =>
+              entry.kind === "message" && entry.projectedItem === undefined ? [entry.message] : [],
             ),
-          optimisticMessages: [],
-          anchoredMessages: entries.flatMap((entry) =>
-            entry.kind === "message" && entry.projectedItem === undefined ? [entry.message] : [],
-          ),
-        });
+          });
     // Recall stops at the newest gap until it has loaded the prompts inside it.
     const gap = history?.gaps?.at(-1);
     const cursor = gap?.cursor ?? (history?.hasMoreHistory ? history.historyCursor : null);
-    const messages = currentEntries.flatMap((entry) =>
-      entry.kind === "message" &&
-      (gap === undefined ||
-        entry.projectedItem === undefined ||
-        entry.projectedItem.item.ordinal >= gap.ordinal)
-        ? [entry.message]
-        : [],
-    );
     return {
-      entries: includeReplies ? [] : buildComposerPromptHistoryEntries(messages),
-      ...(includeReplies
-        ? {
-            messages: messages.filter(
-              (message) =>
-                !message.idleCompaction && (message.text.trim() || message.attachments?.length),
-            ),
-          }
-        : {}),
+      entries: buildComposerPromptHistoryEntries(
+        currentEntries.flatMap((entry) =>
+          entry.kind === "message" &&
+          (gap === undefined ||
+            entry.projectedItem === undefined ||
+            entry.projectedItem.item.ordinal >= gap.ordinal)
+            ? [entry.message]
+            : [],
+        ),
+      ),
       earlier:
         threadRef && cursor !== null
           ? {
@@ -665,6 +650,7 @@ export default function ChatView(props: ChatViewProps) {
         });
   const promptRef = useRef("");
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
+  const messageReviewRef = useRef<MessageReviewHandle>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
   const queuedRunEdit = useQueuedRunEdit({
     environmentId,
@@ -3199,7 +3185,7 @@ export default function ChatView(props: ChatViewProps) {
         if (
           event.key === "Escape" &&
           event.target instanceof Element &&
-          event.target.closest("[data-reviewing-message]")
+          event.target.closest("[data-message-role]:focus")
         )
           return false;
         if (!canInterruptRunningThread) return false;
@@ -3980,6 +3966,7 @@ export default function ChatView(props: ChatViewProps) {
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
                 <ThreadTimeline
+                  messageReviewRef={messageReviewRef}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
                   respondingRequestIds={respondingRequestIds}
@@ -4189,6 +4176,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                messageReviewRef={messageReviewRef}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}

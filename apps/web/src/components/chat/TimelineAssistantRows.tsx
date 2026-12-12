@@ -182,6 +182,7 @@ function AssistantForkButton({
               () => setBusy(false),
             );
           }}
+          data-message-action=""
           aria-label={gt`Fork from this response`}
         />
       }
@@ -307,6 +308,7 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
           size="xs"
           variant="ghost-muted"
           onClick={reply}
+          data-message-action=""
           aria-label={gt`Reply to this response`}
         />
       }

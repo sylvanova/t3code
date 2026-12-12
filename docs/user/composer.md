@@ -81,7 +81,9 @@ Quoted text and comments count toward the message length limit and are preserved
 
 ## Review messages
 
-With **Settings → Chat → Message review** enabled (the default), press `Up` in the empty message box to hear the latest message. Focus moves to the selected message above the box. Use `Up` for older messages and `Down` for newer ones. `Home` and `End` jump to the first loaded and latest messages. Press `Enter` to open the selected text for reading or copying. Press `Escape` or move down past the newest message to return to the message box.
+With **Settings → Chat → Message review** enabled (the default), press `Up` in the empty message box to hear the latest message. Focus moves to the original message in the Messages list. Its heading and controls remain available in browse mode. Use `Up` for older messages and `Down` for newer ones. `Home` and `End` jump to the first loaded and latest messages. Press `Enter` to open the selected text for reading or copying. Press `Escape` or move down past the newest message to return to the message box.
+
+Press `Menu` (the Applications key) or `Shift+F10` on a focused message to open its actions. Copy message and Open message text are available for text messages. Other actions depend on the message, including Reply, Fork, Edit from here and Copy prompt link. Press `Escape` to dismiss the menu.
 
 In the desktop message box, `Alt+1` through `Alt+0` focus the ten most recent messages, newest first, including your own. Press the same shortcut twice quickly to open the text. A draft stays intact.
 
