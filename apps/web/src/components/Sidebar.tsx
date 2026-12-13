@@ -1,4 +1,4 @@
-import { ThreadSwitcher, type SwitchThread } from "./sidebar/ThreadSwitcher";
+import { ThreadSwitcher, type SwitchGroup, type SwitchThread } from "./sidebar/ThreadSwitcher";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -203,6 +203,7 @@ import {
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
+  type ThreadActionMenuId,
 } from "./threadActionMenu.logic";
 import {
   applySidebarThreadDrop,
@@ -2844,6 +2845,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       position: { x: number; y: number },
       source: ContextMenuSource,
       fromSearch = false,
+      onChoose?: (action: ThreadActionMenuId) => void,
     ) => {
       void (async () => {
         const api = readLocalApi();
@@ -2940,6 +2942,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        onChoose?.(clicked.value);
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3168,50 +3171,117 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       handleThreadContextMenu(threadRef, position, source, true),
   );
 
-  const [switchThreads, setSwitchThreads] = useState<SwitchThread[] | null>(null);
-  const openThreadSwitcher = useStableCallback(() => {
-    // Freeze the order while choosing. A status change can move a sidebar row.
-    const groups = {
-      pinned: gt`Pinned`,
-      active: gt`Active`,
-      working: gt`Working`,
-      snoozed: gt`Snoozed`,
-      settled: gt`Settled`,
+  const buildSwitchGroups = (): SwitchGroup[] => {
+    const toSwitchThread = (thread: (typeof searchableThreads)[number]): SwitchThread => {
+      const key = threadShellKey(thread);
+      const status = resolveThreadStatusPill({ thread });
+      const project =
+        projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ??
+        searchProjectTitleOf(thread);
+      const details = [
+        project,
+        searchEnvironmentLabelOf?.(thread),
+        status && messages(status.label),
+      ];
+      return {
+        key,
+        title: thread.title || gt`Untitled thread`,
+        details: [...new Set(details.filter((detail): detail is string => Boolean(detail)))],
+        current: key === routeRowThreadKey,
+      };
     };
-    const candidates =
+    const group = (
+      key: string,
+      label: string,
+      threads: readonly (typeof searchableThreads)[number][],
+    ): SwitchGroup => ({ key, label, threads: threads.map(toSwitchThread) });
+    const folders =
       projectFolders === null
-        ? searchableThreads
-        : [
-            ...pinnedThreads,
-            ...projectFolders.flatMap((folder) => [...folder.threads, ...folder.hiddenThreads]),
-            ...workingThreads,
-            ...snoozedThreads,
-            ...settledThreads,
-          ];
-    setSwitchThreads(
-      candidates.map((thread) => {
-        const key = threadShellKey(thread);
-        const section = sectionByThreadKey.get(key);
-        const status = resolveThreadStatusPill({ thread });
-        const group = section && !(section === "working" && status) ? groups[section] : null;
-        const project =
-          projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ??
-          searchProjectTitleOf(thread);
-        const context = [
-          project,
-          searchEnvironmentLabelOf?.(thread),
-          group,
-          status && messages(status.label),
-        ];
-        return {
-          key,
-          title: thread.title || gt`Untitled thread`,
-          description: [...new Set(context.filter(Boolean))].join(", "),
-          current: key === routeRowThreadKey,
-        };
-      }),
-    );
-  });
+        ? [group("active", gt`Active`, activeThreads)]
+        : projectFolders.map((folder) => {
+            // A closed sidebar folder lists the open thread first; keep the folder's own order.
+            const keys = new Set(
+              [...folder.threads, ...folder.hiddenThreads].map((thread) => threadShellKey(thread)),
+            );
+            return group(
+              "project:" + folder.group.projectKey,
+              folder.group.displayName,
+              activeThreads.filter((thread) => keys.has(threadShellKey(thread))),
+            );
+          });
+    return [
+      group("pinned", gt`Pinned`, pinnedThreads),
+      ...folders,
+      group("working", gt`Working`, workingThreads),
+      group("snoozed", gt`Snoozed`, snoozedThreads),
+      group("settled", gt`Settled`, settledThreads),
+    ].filter((candidate) => candidate.threads.length > 0);
+  };
+  // What the switcher shows of the threads acted on from it, and which thread is open.
+  const switchSignature = (groups: readonly SwitchGroup[], watched: ReadonlySet<string>) => {
+    const parts: string[] = [];
+    for (const candidate of groups) {
+      for (const thread of candidate.threads) {
+        if (thread.current) parts.push("current:" + thread.key);
+        if (watched.has(thread.key))
+          parts.push([thread.key, candidate.key, thread.title, ...thread.details].join("\u0000"));
+      }
+    }
+    return parts.sort().join("\n");
+  };
+  // The switcher freezes its list while open, since a status change can move a sidebar row.
+  // A thread acted on from the switcher refreshes it once the change arrives.
+  const [switcher, setSwitcher] = useState<{
+    groups: readonly SwitchGroup[];
+    watched: ReadonlySet<string>;
+    signature: string;
+  } | null>(null);
+  if (switcher !== null && switcher.watched.size > 0) {
+    const live = buildSwitchGroups();
+    const signature = switchSignature(live, switcher.watched);
+    if (signature !== switcher.signature) setSwitcher({ ...switcher, groups: live, signature });
+  }
+  const watchSwitchThread = (key: string) =>
+    setSwitcher((current) => {
+      if (current === null || current.watched.has(key)) return current;
+      const watched = new Set(current.watched).add(key);
+      return { ...current, watched, signature: switchSignature(current.groups, watched) };
+    });
+  const openThreadSwitcher = useStableCallback(() =>
+    setSwitcher({ groups: buildSwitchGroups(), watched: new Set(), signature: "" }),
+  );
+  const switchThreadByKey = (key: string) =>
+    searchableThreads.find((candidate) => threadShellKey(candidate) === key);
+  // Actions that change only the thread's place in the list keep the switcher open.
+  const keepsSwitcherOpen = (action: ThreadActionMenuId) =>
+    isThreadTriageAction(action) ||
+    action === "pin" ||
+    action === "unpin" ||
+    action.startsWith("auto-settle") ||
+    action === "regenerate-title" ||
+    action === "mark-unread" ||
+    action.startsWith("copy");
+  const runSwitcherShortcut = (key: string, event: KeyboardEvent) => {
+    const command = resolveShortcutCommand(event, keybindings, {
+      platform: navigator.platform,
+      matchCommand: (candidate) => candidate === "thread.pin" || candidate === "thread.settle",
+      readContext: () => threadShortcutContext(routeThreadRef),
+    });
+    if (command !== "thread.pin" && command !== "thread.settle") return false;
+    const thread = switchThreadByKey(key);
+    // A held key would toggle back on every repeat; act on the first press only.
+    if (!thread || event.repeat || !serverConfigs.has(thread.environmentId)) return true;
+    const isSettle = command === "thread.settle";
+    if (!checkThreadOperations([thread], isSettle)) return true;
+    watchSwitchThread(key);
+    const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+    if (isSettle) {
+      if (settledThreadKeysRef.current.has(key)) attemptUnsettle(threadRef);
+      else attemptSettle(threadRef);
+    } else if (thread.pinnedAt != null) attemptUnpin(threadRef);
+    else attemptPin(threadRef);
+    return true;
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window keydown for thread navigation shortcuts using the current thread list
   useEffect(() => {
@@ -3220,7 +3290,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
       if (isInsideKeybindingCapture(event.target)) return;
-      if (switchThreads !== null) return;
+      if (switcher !== null) return;
       if (
         capture &&
         isElectron &&
@@ -3298,7 +3368,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       window.removeEventListener("keydown", onBubbleKeyDown);
     };
   }, [
-    switchThreads,
+    switcher,
     openThreadSwitcher,
     draftIdByRowKey,
     keybindings,
@@ -3363,14 +3433,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
-      {switchThreads && (
+      {switcher && (
         <ThreadSwitcher
-          threads={switchThreads}
-          close={() => setSwitchThreads(null)}
+          groups={switcher.groups}
+          close={() => setSwitcher(null)}
           select={(key) => {
-            const thread = searchableThreads.find((candidate) => threadShellKey(candidate) === key);
+            const thread = switchThreadByKey(key);
             if (!thread) return;
             void navigateToThread(scopeThreadRef(thread.environmentId, thread.id));
+          }}
+          runShortcut={runSwitcherShortcut}
+          openMenu={(key, position, source) => {
+            const thread = switchThreadByKey(key);
+            if (!thread) return;
+            handleThreadContextMenu(
+              scopeThreadRef(thread.environmentId, thread.id),
+              position,
+              source,
+              true,
+              (action) => {
+                if (keepsSwitcherOpen(action)) watchSwitchThread(key);
+                else setSwitcher(null);
+              },
+            );
           }}
         />
       )}

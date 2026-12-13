@@ -10,9 +10,20 @@ In a web browser, plain `F6` may focus the browser toolbar. Use `mod+F6` and `mo
 
 ## Switch threads directly
 
-In the desktop app, press `Ctrl+G` from chat to open the thread switcher. It starts on the current thread and includes loaded threads in collapsed groups within the current project scope. The order and status labels stay fixed until the switcher closes.
+In the desktop app, press `Ctrl+G` from chat to open the thread switcher. It lists loaded threads within the current project scope in the sidebar's groups: Pinned, the project folders (or Active without folders), Working, Snoozed and Settled. Each group is an expandable entry with its thread count. The switcher starts on the current thread and opens its group for that visit if it is collapsed.
 
-Use `Up` and `Down` or type words from the title, project or status. Press `Enter` to open the selection or `Escape` to return without switching. Terminal input, previews and configured shortcuts take precedence.
+- `Up` and `Down`: Move through groups and threads.
+- `Right`: Expands a collapsed group, or moves into an expanded one.
+- `Left`: Collapses a group, or moves from a thread to its group.
+- `Home` and `End`: Move to the first or last entry.
+- `Enter`: Opens the selected thread, or expands or collapses the selected group.
+- `Ctrl+Shift+P` and `Ctrl+Shift+S`: Pin or unpin, and settle or un-settle, the selected thread. These follow the `thread.pin` and `thread.settle` keybindings.
+- `Applications` or `Shift+F10`: Opens the selected thread's context menu, the same one as in the sidebar.
+- `Escape`: Returns without switching.
+
+Typing filters by title, project or status and lists matches from every group, collapsed ones included, in one flat list. `Left`, `Right`, `Home` and `End` then edit the filter text. Clearing the filter returns to the groups.
+
+Each group's expanded state is remembered separately from the sidebar's. Snoozed and Settled start collapsed. The list stays in place while the switcher is open; only a thread you act on from the switcher moves to its new group. Menu actions that leave the list, such as opening project settings or deleting, close the switcher. Terminal input, previews and configured shortcuts take precedence over `Ctrl+G`.
 
 ## Browse threads and settings
 
