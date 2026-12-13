@@ -25,6 +25,19 @@ Typing filters by title, project or status and lists matches from every group, c
 
 Each group's expanded state is remembered separately from the sidebar's. Snoozed and Settled start collapsed. The list stays in place while the switcher is open; only a thread you act on from the switcher moves to its new group. Menu actions that leave the list, such as opening project settings or deleting, close the switcher. Terminal input, previews and configured shortcuts take precedence over `Ctrl+G`.
 
+## Answer agent questions
+
+When an agent asks a question, it appears above the composer as one list: the question first, then each answer, then a **Something else** field, then **Dismiss question** when the agent allows skipping. Opening a thread that waits on a question, or a question arriving while the composer is empty, puts focus on the question.
+
+- `Up` and `Down`: Move through the question, the answers and the fields.
+- `Home` and `End`: Move to the first or last row, outside the **Something else** field.
+- `Enter` or `Space` on an answer: Picks it and moves to the next question. When several answers are allowed, `Space` ticks an answer and `Enter` confirms the question.
+- `Enter` in **Something else**: Sends the typed answer.
+- `Escape`: Moves to the composer without answering.
+- `1` to `9`: Pick an answer while focus is outside a text field.
+
+Only one row is a Tab stop, so `Tab` leaves the list.
+
 ## Browse threads and settings
 
 - `Tab`: Moves through each thread row and its actions.

@@ -3777,6 +3777,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const openModelPickerStable = useStableCallback(openModelPicker);
 
+  const focusPendingQuestion = useStableCallback(() => {
+    if (pendingUserInputs.length === 0 || prompt.trim().length > 0) return false;
+    if ((activePendingProgress?.customAnswer.trim().length ?? 0) > 0) return false;
+    const start = composerFormRef.current?.querySelector<HTMLElement>(
+      "[data-pending-question-start]",
+    );
+    if (!start) return false;
+    start.focus();
+    return true;
+  });
+
   const composerBelongsToThread = (threadRef: ScopedThreadRef) =>
     threadRef.environmentId === environmentId && threadRef.threadId === activeThreadId;
 
@@ -3784,6 +3795,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerRef,
     () => ({
       focusAtEnd: () => {
+        // With the draft empty, a waiting question is where the conversation stands.
+        if (focusPendingQuestion()) return;
         composerEditorRef.current?.focusAtEnd();
       },
       focusAt: (cursor: number) => {
@@ -4280,6 +4293,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onToggleOption={onSelectActivePendingUserInputOption}
                     onAdvance={onAdvanceActivePendingUserInput}
                     onDismiss={onDismissActivePendingUserInput}
+                    onChangeCustomAnswer={(questionId, value) =>
+                      onChangeActivePendingUserInputCustomAnswer(
+                        questionId,
+                        value,
+                        value.length,
+                        value.length,
+                        false,
+                      )
+                    }
+                    onFocusComposer={() => composerEditorRef.current?.focusAtEnd()}
+                    composerEmpty={prompt.trim().length === 0}
                   />
                 ) : null}
               </ComposerBanner.Root>

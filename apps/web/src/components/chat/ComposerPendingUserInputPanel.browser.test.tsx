@@ -39,6 +39,9 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
       onToggleOption={onToggleOption}
       onAdvance={vi.fn()}
       onDismiss={vi.fn()}
+      onChangeCustomAnswer={vi.fn()}
+      onFocusComposer={vi.fn()}
+      composerEmpty={false}
     />
   );
 }
@@ -169,4 +172,79 @@ it("lets active option digits answer the question before type-to-focus types int
 
   expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
   expect(composerKeys).toEqual(["2", "a", "1"]);
+});
+
+const choice: PendingUserInput = {
+  requestId: RuntimeRequestId.make("question-rows"),
+  createdAt: "2026-10-31T00:00:00.000Z",
+  dismissible: true,
+  responseCapability: "live",
+  questions: [
+    {
+      id: "visibility",
+      header: "Visibility",
+      question: "Where should the branches live?",
+      options: [
+        { label: "Public fork", description: "Anyone can see it" },
+        { label: "Private repository", description: "Only you can see it" },
+      ],
+      multiSelect: false,
+    },
+  ],
+};
+
+it("reads the question, its answers, a typed answer and dismiss as one row list", async () => {
+  const onToggleOption = vi.fn(() => true);
+  const onChangeCustomAnswer = vi.fn();
+  const onFocusComposer = vi.fn();
+  const onDismiss = vi.fn();
+  const onAdvance = vi.fn();
+  await using screen = await render(
+    <ComposerPendingUserInputPanel
+      pendingUserInputs={[choice]}
+      cwd={undefined}
+      threadRef={threadRef}
+      respondingRequestIds={[]}
+      answers={{}}
+      questionIndex={0}
+      onToggleOption={onToggleOption}
+      onAdvance={onAdvance}
+      onDismiss={onDismiss}
+      onChangeCustomAnswer={onChangeCustomAnswer}
+      onFocusComposer={onFocusComposer}
+      composerEmpty
+    />,
+  );
+  // With nothing focused and the draft empty, the question takes focus on arrival.
+  const heading = screen.getByRole("heading");
+  await expect.element(heading).toHaveFocus();
+  expect(heading.element().textContent).toBe(
+    "Question: Visibility, Where should the branches live?",
+  );
+
+  await userEvent.keyboard("{ArrowDown}");
+  await expect
+    .element(screen.getByRole("radio", { name: "Public fork, Anyone can see it" }))
+    .toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  const typed = screen.getByRole("textbox", { name: "Something else" });
+  await expect.element(typed).toHaveFocus();
+  await userEvent.keyboard("x");
+  expect(onChangeCustomAnswer).toHaveBeenLastCalledWith("visibility", "x");
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(screen.getByRole("button", { name: "Dismiss question" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(onDismiss).toHaveBeenCalledWith("question-rows");
+
+  await userEvent.keyboard("{Home}{ArrowDown}{ArrowDown}{Enter}");
+  expect(onToggleOption.mock.calls).toEqual([["visibility", "Private repository"]]);
+  // Only the focused row is a Tab stop, so Tab leaves the list.
+  expect(
+    Array.from(document.querySelectorAll('[role="radio"], [role="heading"]')).filter(
+      (row) => row.getAttribute("tabindex") === "0",
+    ),
+  ).toHaveLength(1);
+
+  await userEvent.keyboard("{Escape}");
+  expect(onFocusComposer).toHaveBeenCalledOnce();
 });

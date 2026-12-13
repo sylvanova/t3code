@@ -1,7 +1,17 @@
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
-import { memo, use, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  memo,
+  use,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
@@ -28,6 +38,11 @@ interface PendingUserInputPanelProps {
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  onChangeCustomAnswer: (questionId: string, value: string) => void;
+  /** Moves focus into the message box itself, past the question. */
+  onFocusComposer: () => void;
+  /** The thread's own draft message is empty, so a new question may take focus. */
+  composerEmpty: boolean;
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
@@ -41,6 +56,9 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onToggleOption,
   onAdvance,
   onDismiss,
+  onChangeCustomAnswer,
+  onFocusComposer,
+  composerEmpty,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
   const activePrompt = pendingUserInputs[0];
@@ -59,6 +77,9 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
       onDismiss={onDismiss}
+      onChangeCustomAnswer={onChangeCustomAnswer}
+      onFocusComposer={onFocusComposer}
+      composerEmpty={composerEmpty}
     />
   );
 });
@@ -74,6 +95,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption,
   onAdvance,
   onDismiss,
+  onChangeCustomAnswer,
+  onFocusComposer,
+  composerEmpty,
 }: {
   prompt: PendingUserInput;
   cwd: string | undefined;
@@ -85,8 +109,17 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  onChangeCustomAnswer: (questionId: string, value: string) => void;
+  onFocusComposer: () => void;
+  composerEmpty: boolean;
 }) {
   const gt = useGT();
+  const rowsId = useId();
+  const rowRefs = useRef<Array<HTMLElement | null>>([]);
+  // The roving row, kept per question so the next question starts at its question row.
+  const [rovingRow, setRovingRow] = useState<{ questionId: string; row: number } | null>(null);
+  // Whether keyboard focus is inside the question, to carry it to the next question and back.
+  const focusInsideRef = useRef(false);
   // Message-mode requests remain answerable after their provider turn ends.
   const canRespond = prompt.responseCapability !== "not_resumable";
   const responseDisabled = disabled || isResponding || !canRespond;
@@ -184,8 +217,121 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return () => document.removeEventListener("keydown", handler);
   }, [activeQuestion, shortcutOptionCount]);
 
+  // Focusing a row records it as the roving row through its focus handler.
+  const focusQuestionStart = useEffectEvent(() => rowRefs.current[0]?.focus());
+  const shouldTakeFocus = useEffectEvent(() => {
+    if (!canRespond || backgroundThread || isCollapsed) return false;
+    if (!composerEmpty || progress.customAnswer.trim().length > 0) return false;
+    const active = document.activeElement;
+    // Only from the message box or from nowhere, never out of another control.
+    return (
+      active === null ||
+      active === document.body ||
+      (active instanceof HTMLElement &&
+        active.isContentEditable &&
+        active.closest("[data-chat-composer-form]") !== null)
+    );
+  });
+  const returnFocus = useEffectEvent(onFocusComposer);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a question that arrives while the message box is empty takes focus; one that leaves with focus inside hands it back
+  useEffect(() => {
+    if (shouldTakeFocus()) focusQuestionStart();
+  }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs before the rows leave the DOM, while focus can still be seen inside them
+  useLayoutEffect(
+    () => () => {
+      const active = document.activeElement;
+      if (!rowRefs.current.some((row) => row !== null && row.contains(active))) return;
+      window.requestAnimationFrame(() => {
+        const next = document.activeElement;
+        if (next === null || next === document.body) returnFocus();
+      });
+    },
+    [],
+  );
+  const previousQuestionIdRef = useRef(activeQuestion?.id);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the next question of the same request starts at its question row
+  useEffect(() => {
+    if (previousQuestionIdRef.current === activeQuestion?.id) return;
+    previousQuestionIdRef.current = activeQuestion?.id;
+    if (focusInsideRef.current) focusQuestionStart();
+  }, [activeQuestion?.id]);
+
   if (!activeQuestion) {
     return null;
+  }
+
+  const allowsTypedAnswer =
+    activeQuestion.allowCustomAnswer !== false && activeQuestion.initialAnswer === undefined;
+  const optionRowStart = 1;
+  const typedRow = allowsTypedAnswer ? optionRowStart + activeQuestion.options.length : -1;
+  const rowCount =
+    optionRowStart +
+    activeQuestion.options.length +
+    (allowsTypedAnswer ? 1 : 0) +
+    (prompt.dismissible ? 1 : 0);
+  const dismissRow = prompt.dismissible ? rowCount - 1 : -1;
+  const focusRow =
+    rovingRow?.questionId === activeQuestion.id ? Math.min(rovingRow.row, rowCount - 1) : 0;
+  const moveTo = (row: number) => {
+    rowRefs.current[Math.max(0, Math.min(rowCount - 1, row))]?.focus();
+  };
+  const rowProps = (row: number) => ({
+    ref: (element: HTMLElement | null) => {
+      rowRefs.current[row] = element;
+    },
+    tabIndex: row === focusRow ? 0 : -1,
+    onFocus: () => setRovingRow({ questionId: activeQuestion.id, row }),
+    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => onRowKeyDown(event, row),
+  });
+  function onRowKeyDown(event: ReactKeyboardEvent<HTMLElement>, row: number) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const typing = row === typedRow;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onFocusComposer();
+      return;
+    }
+    if (event.shiftKey) return;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        event.preventDefault();
+        moveTo(row + (event.key === "ArrowDown" ? 1 : -1));
+        return;
+      case "Home":
+      case "End":
+        if (typing) return;
+        event.preventDefault();
+        moveTo(event.key === "Home" ? 0 : rowCount - 1);
+        return;
+      case "Enter":
+      case " ": {
+        if (typing && event.key === " ") return;
+        // Keep Enter from submitting the composer form or reaching its shortcuts.
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (row === dismissRow) {
+          if (!isResponding) onDismiss(prompt.requestId);
+          return;
+        }
+        if (typing) {
+          if (progress.customAnswer.trim().length > 0 && !responseDisabled) onAdvance();
+          return;
+        }
+        const option = activeQuestion?.options[row - optionRowStart];
+        if (!option) return;
+        // Several answers: Space ticks a row, Enter confirms the question.
+        if (activeQuestion?.multiSelect && event.key === "Enter") {
+          if (progress.canAdvance && !responseDisabled) onAdvance();
+          return;
+        }
+        handleOptionSelection(activeQuestion.id, option.value ?? option.label);
+        return;
+      }
+    }
   }
 
   const promptDirection = markdownProseDirection(
@@ -204,12 +350,21 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       dir={promptDirection}
       open={!isCollapsed}
       data-pending-user-input-options={shortcutOptionCount > 0 ? shortcutOptionCount : undefined}
+      onFocus={() => {
+        focusInsideRef.current = true;
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          focusInsideRef.current = false;
+        }
+      }}
       onOpenChange={(open) => {
         setCollapsedQuestionId(open ? null : activeQuestion.id);
       }}
     >
       <CollapsibleTrigger
-        render={<ComposerBanner.Row render={<button type="button" />} />}
+        // Pointer only: the question row and the Dismiss row carry this for the keyboard.
+        render={<ComposerBanner.Row render={<button type="button" tabIndex={-1} aria-hidden />} />}
         title={
           isCollapsed
             ? gt`Show the question and its options`
@@ -249,7 +404,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
           {prompt.dismissible ? (
             <ComposerBanner.Dismiss
-              render={<span role="button" tabIndex={0} />}
+              render={<span role="button" tabIndex={-1} />}
               aria-label={gt`Dismiss question without answering`}
               title={gt`Dismiss question without answering`}
               disabled={isResponding}
@@ -272,15 +427,38 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       <CollapsiblePanel>
         <ComposerBanner.Scroll>
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
-            <ChatMarkdown
-              text={activeQuestion.question}
-              cwd={cwd}
-              threadRef={threadRef}
-              lineBreaks
-              className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
-            />
+            <div
+              role="heading"
+              aria-level={3}
+              data-pending-question-start
+              className={cn(
+                "rounded-md outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
+                questionTextAlign,
+              )}
+              {...rowProps(0)}
+            >
+              <span className="sr-only">
+                {prompt.questions.length > 1
+                  ? gt`Question ${{ number: questionIndex + 1 }} of ${{ total: prompt.questions.length }}`
+                  : gt`Question`}
+                {": "}
+                {activeQuestion.header}
+                {", "}
+              </span>
+              <ChatMarkdown
+                text={activeQuestion.question}
+                cwd={cwd}
+                threadRef={threadRef}
+                lineBreaks
+                className="pt-0.5 text-foreground/85"
+              />
+            </div>
             {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
-            <div className="-ms-2 mt-1.5 sm:-ms-1.5">
+            <div
+              role={activeQuestion.multiSelect ? "group" : "radiogroup"}
+              aria-label={activeQuestion.header}
+              className="-ms-2 mt-1.5 sm:-ms-1.5"
+            >
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
                 const isOptimisticallySelected =
@@ -295,63 +473,94 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   (disabled || isResponding) && "opacity-50 cursor-not-allowed",
                   !disabled && !isResponding && "cursor-pointer",
                 );
+                const previewId = option.preview ? `${rowsId}-preview-${index}` : undefined;
                 // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
-                const content = (
-                  <>
-                    <span className="pointer-events-none flex h-5 shrink-0 items-center">
-                      {activeQuestion.multiSelect ? (
-                        <CheckboxMark checked={isSelected} variant="contrast" />
-                      ) : (
-                        <OptionRadio checked={isSelected} />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                      <span className="text-sm font-medium" dir={textDirection(option.label)}>
-                        {option.label}
-                      </span>
-                      {option.description && option.description !== option.label ? (
-                        <span
-                          className="text-secondary-label text-2xs"
-                          dir={textDirection(option.description)}
-                        >
-                          {option.description}
-                        </span>
-                      ) : null}
-                    </div>
-                    {index < 9 ? (
-                      <span className="flex h-5 w-7 shrink-0 items-center justify-center sm:w-6">
-                        <Kbd>{index + 1}</Kbd>
-                      </span>
-                    ) : null}
-                  </>
-                );
-                // The preview sits outside the button: it can hold links, and a click on a single-select option advances.
                 return (
                   <div key={`${activeQuestion.id}:${optionValue}`}>
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      disabled={disabled || isResponding}
+                    <div
+                      role={activeQuestion.multiSelect ? "checkbox" : "radio"}
+                      aria-checked={isSelected}
+                      aria-disabled={disabled || isResponding}
+                      aria-describedby={previewId}
                       onClick={() => {
                         handleOptionSelection(activeQuestion.id, optionValue);
                       }}
                       className={className}
+                      {...rowProps(optionRowStart + index)}
                     >
-                      {content}
-                    </button>
+                      <span
+                        aria-hidden
+                        className="pointer-events-none flex h-5 shrink-0 items-center"
+                      >
+                        {activeQuestion.multiSelect ? (
+                          <CheckboxMark checked={isSelected} variant="contrast" />
+                        ) : (
+                          <OptionRadio checked={isSelected} />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        <span className="text-sm font-medium" dir={textDirection(option.label)}>
+                          {option.label}
+                        </span>
+                        {option.description && option.description !== option.label ? (
+                          <span
+                            className="text-secondary-label text-2xs"
+                            dir={textDirection(option.description)}
+                          >
+                            {", "}
+                            {option.description}
+                          </span>
+                        ) : null}
+                      </div>
+                      {index < 9 ? (
+                        <span
+                          aria-hidden
+                          className="flex h-5 w-7 shrink-0 items-center justify-center sm:w-6"
+                        >
+                          <Kbd>{index + 1}</Kbd>
+                        </span>
+                      ) : null}
+                    </div>
+                    {/* The preview sits outside the row: it can hold links, and a click on a single-select option advances. */}
                     {option.preview ? (
-                      <ChatMarkdown
-                        text={option.preview}
-                        cwd={cwd}
-                        threadRef={threadRef}
-                        lineBreaks
-                        className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
-                      />
+                      <div id={previewId}>
+                        <ChatMarkdown
+                          text={option.preview}
+                          cwd={cwd}
+                          threadRef={threadRef}
+                          lineBreaks
+                          className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
+                        />
+                      </div>
                     ) : null}
                   </div>
                 );
               })}
             </div>
+            {allowsTypedAnswer ? (
+              <input
+                type="text"
+                aria-label={gt`Something else`}
+                placeholder={gt`Something else`}
+                autoComplete="off"
+                disabled={responseDisabled}
+                value={progress.customAnswer}
+                onChange={(event) => onChangeCustomAnswer(activeQuestion.id, event.target.value)}
+                className="mt-1 w-full rounded-md border border-border/60 bg-transparent px-2 py-1.5 text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25"
+                {...rowProps(typedRow)}
+              />
+            ) : null}
+            {prompt.dismissible ? (
+              <button
+                type="button"
+                disabled={isResponding}
+                onClick={() => onDismiss(prompt.requestId)}
+                className="mt-1 w-full rounded-md px-2 py-1.5 text-start text-sm text-muted-foreground outline-none hover:bg-muted/30 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25"
+                {...rowProps(dismissRow)}
+              >
+                {gt`Dismiss question`}
+              </button>
+            ) : null}
           </ComposerBanner.Body>
         </ComposerBanner.Scroll>
       </CollapsiblePanel>
