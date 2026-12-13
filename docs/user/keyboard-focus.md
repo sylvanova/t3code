@@ -36,7 +36,7 @@ When an agent asks a question, it appears above the composer as one list inside 
 - `Escape`: Moves to the composer without answering.
 - `1` to `9`: Pick an answer while focus is outside a text field.
 
-Only one row is a Tab stop, so `Tab` leaves the list.
+Only one row is a Tab stop, so `Tab` leaves the list. Picking the answer to the last question sends all answers; screen readers then hear "Answer sent", or "Question dismissed" after a dismissal, and focus returns to the composer.
 
 ## Browse threads and settings
 

@@ -91,9 +91,9 @@ async function askQuestion(threadId: ThreadId, multiSelect = false) {
 }
 
 // Drafts outlive a test, so each test asks in its own thread.
-async function openThread(name: string) {
+async function openThread(name: string, options?: { acceptCommands?: boolean }) {
   const thread = threadWithHistory(name, 1);
-  const environment = installFakeEnvironment([thread]);
+  const environment = installFakeEnvironment([thread], options);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -187,4 +187,24 @@ it("Space ticks answers of a pick-several question without moving on", async () 
     expect(boxes().map((box) => box.getAttribute("aria-checked"))).toEqual(["true", "true"]),
   );
   expect(document.activeElement).toBe(boxes()[1]);
+});
+
+it("says the answer was sent when the last answer leaves with the question", async () => {
+  const notify = vi.fn();
+  Object.defineProperty(document, "ariaNotify", { value: notify, configurable: true });
+  try {
+    const { thread, environment, app } = await openThread("answer-sent", { acceptCommands: true });
+    using _environment = environment;
+    await using _app = app;
+    await userEvent.click(page.getByTestId("composer-editor"));
+    await askQuestion(thread.id);
+    await vi.waitFor(() => expect(document.activeElement).toBe(questionStart()));
+
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard(" ");
+
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith("Answer sent"));
+  } finally {
+    delete (document as Document & { ariaNotify?: unknown }).ariaNotify;
+  }
 });

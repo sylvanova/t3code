@@ -1,4 +1,5 @@
 import { msg } from "gt-react";
+import { announce } from "../../lib/announce";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -500,6 +501,8 @@ export function usePendingThreadRequests(input: {
           thrownErrorMessage(error, m) ?? m(msg("Failed to submit user input.")),
         );
       }
+      // The question leaves the composer with the answer; say so, since nothing else is heard.
+      if (result._tag === "Success") announce(m(msg("Answer sent")));
       return result;
     };
     return prepareAndRespond().finally(() => {
@@ -525,6 +528,7 @@ export function usePendingThreadRequests(input: {
         thrownErrorMessage(error, m) ?? m(msg("Failed to dismiss the question.")),
       );
     }
+    if (result._tag === "Success") announce(m(msg("Question dismissed")));
     setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));
     return result;
   };
