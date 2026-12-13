@@ -84,6 +84,26 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   );
 });
 
+/**
+ * An arriving question may take focus from nowhere, from the message box, or from a reader in the
+ * same thread's conversation, such as a message in the timeline. It never takes it out of another
+ * text field, where the user may be typing, or from outside the thread's column.
+ */
+function focusMayMoveToArrivingQuestion(active: Element | null, question: HTMLElement | null) {
+  if (active === null || active === document.body) return true;
+  if (!(active instanceof HTMLElement) || question === null) return false;
+  const conversation =
+    question.closest("[data-chat-column]") ?? question.closest("[data-chat-composer-form]");
+  if (conversation === null || !conversation.contains(active)) return false;
+  const typesText =
+    active.isContentEditable ||
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLSelectElement;
+  if (!typesText) return true;
+  return active.isContentEditable && active.closest("[data-chat-composer-form]") !== null;
+}
+
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
   prompt,
   cwd,
@@ -222,15 +242,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const shouldTakeFocus = useEffectEvent(() => {
     if (!canRespond || backgroundThread || isCollapsed) return false;
     if (!composerEmpty || progress.customAnswer.trim().length > 0) return false;
-    const active = document.activeElement;
-    // Only from the message box or from nowhere, never out of another control.
-    return (
-      active === null ||
-      active === document.body ||
-      (active instanceof HTMLElement &&
-        active.isContentEditable &&
-        active.closest("[data-chat-composer-form]") !== null)
-    );
+    return focusMayMoveToArrivingQuestion(document.activeElement, rowRefs.current[0] ?? null);
   });
   const returnFocus = useEffectEvent(onFocusComposer);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a question that arrives while the message box is empty takes focus; one that leaves with focus inside hands it back
