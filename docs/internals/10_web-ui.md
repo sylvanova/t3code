@@ -79,3 +79,7 @@ marks handlers that leave a large component, as described above.
 ## Screen reader announcements
 
 `announce()` in `apps/web/src/lib/announce.ts` speaks what an action did when focus alone does not show it. Messages wait until focus has stayed put for 250 ms, then go out together through `document.ariaNotify()` where the engine has it, and through two polite live regions otherwise. Chromium maps `ariaNotify` to an AT-SPI `Announcement` on Linux (ATK 2.50 or newer) and a UIA notification on Windows, which screen readers speak even with live region reporting turned off; using one channel keeps a message from being read twice. Announcements say what happened ("Thread settled") and carry no usage hints; shortcuts stay in the visible UI.
+
+## Inline dialogs
+
+An agent question in the composer is a `role="dialog"` with `aria-modal="false"` and `data-inline-dialog`. Screen readers in the NVDA model keep every focused element inside a dialog in focus mode, so the arrow keys reach the question's rows; a focused heading, check box or button outside such a container switches them to browse mode instead. Code that treats a dialog as a popup or overlay (focus boundaries for F6, the Ctrl+G thread switcher, dictation scope, history swipes, the question's own number keys) matches `[role="dialog"]:not([data-inline-dialog])`, so an inline dialog behaves as part of its area.

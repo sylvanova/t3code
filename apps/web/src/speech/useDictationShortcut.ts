@@ -61,7 +61,7 @@ function ownsShortcut(id: symbol) {
 }
 
 const targetScope = (field: HTMLElement | null | undefined) =>
-  field?.closest('[role="dialog"]') ?? field;
+  field?.closest('[role="dialog"]:not([data-inline-dialog])') ?? field;
 
 // Keys an outside editor (the preview guest) relays arrive on window, so remember their editor.
 const relayedFrom = new WeakMap<Event, symbol>();
@@ -84,7 +84,7 @@ function inOtherShortcutTarget(id: symbol, event: Event) {
     if (others.some((field) => scope(field)?.contains(target))) return true;
   }
   const dialog = (target instanceof Element ? target : target.parentElement)?.closest(
-    '[role="dialog"]',
+    '[role="dialog"]:not([data-inline-dialog])',
   );
   return !!dialog && !dialog.contains(own ?? null);
 }

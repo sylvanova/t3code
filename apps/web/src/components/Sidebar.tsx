@@ -3307,7 +3307,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           context.previewFocus ||
           (event.target instanceof Element &&
             event.target.closest(
-              '[role="dialog"],[role="alertdialog"],[role="menu"],[data-app-modal]',
+              '[role="dialog"]:not([data-inline-dialog]),[role="alertdialog"],[role="menu"],[data-app-modal]',
             )) ||
           resolveShortcutCommand(event, keybindings, {
             platform: navigator.platform,

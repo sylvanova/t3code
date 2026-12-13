@@ -96,6 +96,19 @@ describe("workspace area focus", () => {
     expect(document.activeElement).toBe(choice);
   });
 
+  it("moves on from an inline dialog, which belongs to its area", () => {
+    using fixture = setup();
+    const composer = fixture.area("composer", 2);
+    const panel = fixture.area("panel", 3);
+    composer.element.insertAdjacentHTML(
+      "beforeend",
+      '<div role="dialog" aria-modal="false" data-inline-dialog><div role="heading" tabindex="0">Which?</div></div>',
+    );
+    composer.element.querySelector<HTMLElement>('[role="heading"]')!.focus();
+    expect(fixture.controller.move(1)).toBe(true);
+    expect(document.activeElement).toBe(panel.button);
+  });
+
   it.each([
     ["panel", "panel", "removed"],
     ["conversation", "composer", "removed"],

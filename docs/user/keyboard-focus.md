@@ -27,7 +27,7 @@ Each group's expanded state is remembered separately from the sidebar's. Snoozed
 
 ## Answer agent questions
 
-When an agent asks a question, it appears above the composer as one list: the question first, then each answer, then a **Something else** field, then **Dismiss question** when the agent allows skipping. Opening a thread that waits on a question puts focus on the question. A question that arrives while the composer is empty takes focus from the composer or from the thread's conversation, such as a message being reviewed, but never from another text field or from outside the thread.
+When an agent asks a question, it appears above the composer as one list inside a dialog named Agent question, so screen readers stay in focus mode on every row: the question first, then each answer, then a **Something else** field, then **Dismiss question** when the agent allows skipping. Opening a thread that waits on a question puts focus on the question. A question that arrives while the composer is empty takes focus from the composer or from the thread's conversation, such as a message being reviewed, but never from another text field or from outside the thread.
 
 - `Up` and `Down`: Move through the question, the answers and the fields.
 - `Home` and `End`: Move to the first or last row, outside the **Something else** field.

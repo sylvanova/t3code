@@ -90,8 +90,9 @@ async function askQuestion(threadId: ThreadId) {
   );
 }
 
-async function openThread() {
-  const thread = threadWithHistory("asking", 1);
+// Drafts outlive a test, so each test asks in its own thread.
+async function openThread(name: string) {
+  const thread = threadWithHistory(name, 1);
   const environment = installFakeEnvironment([thread]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -102,14 +103,14 @@ async function openThread() {
   );
   await router.load();
   const app = await render(<AppRoot router={router} />, { router: false });
-  await expect.element(page.getByText("Answer 0 for asking.").first()).toBeVisible();
+  await expect.element(page.getByText(`Answer 0 for ${name}.`).first()).toBeVisible();
   return { thread, environment, app };
 }
 
 const questionStart = () => document.querySelector("[data-pending-question-start]");
 
 it("an arriving question takes focus from the empty message box", async () => {
-  const { thread, environment, app } = await openThread();
+  const { thread, environment, app } = await openThread("from-composer");
   using _environment = environment;
   await using _app = app;
   await userEvent.click(page.getByTestId("composer-editor"));
@@ -120,7 +121,7 @@ it("an arriving question takes focus from the empty message box", async () => {
 });
 
 it("an arriving question takes focus from a message the user is reading", async () => {
-  const { thread, environment, app } = await openThread();
+  const { thread, environment, app } = await openThread("from-message");
   using _environment = environment;
   await using _app = app;
   await userEvent.click(page.getByTestId("composer-editor"));
@@ -138,7 +139,7 @@ it("an arriving question takes focus from a message the user is reading", async 
 });
 
 it("an arriving question leaves a half-written message alone", async () => {
-  const { thread, environment, app } = await openThread();
+  const { thread, environment, app } = await openThread("half-written");
   using _environment = environment;
   await using _app = app;
   await userEvent.click(page.getByTestId("composer-editor"));
@@ -149,4 +150,21 @@ it("an arriving question leaves a half-written message alone", async () => {
 
   await expect.element(page.getByText("Which snack?").first()).toBeVisible();
   expect(document.activeElement).toBe(editor);
+});
+
+it("a question is one inline dialog", async () => {
+  const { thread, environment, app } = await openThread("inline-dialog");
+  using _environment = environment;
+  await using _app = app;
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await askQuestion(thread.id);
+  await vi.waitFor(() => expect(document.activeElement).toBe(questionStart()));
+
+  // Screen readers keep every row of a dialog in focus mode, so the arrow keys reach the list.
+  const dialog = questionStart()?.closest('[role="dialog"]');
+  expect(dialog?.getAttribute("aria-modal")).toBe("false");
+  expect(dialog?.getAttribute("aria-label")).toBe("Agent question");
+  expect(dialog?.querySelector('[role="radio"]')).not.toBeNull();
+  expect(dialog?.querySelector('input[aria-label="Something else"]')).not.toBeNull();
+
 });

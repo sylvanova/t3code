@@ -218,7 +218,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (
         target instanceof HTMLElement &&
         target.closest(
-          '[role="dialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
+          '[role="dialog"]:not([data-inline-dialog]), [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
         )
       ) {
         return;
@@ -438,7 +438,15 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <ComposerBanner.Scroll>
-          <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
+          {/* A dialog lets screen readers keep every row in focus mode, so the arrow keys reach
+              the list; it is inline, not a popup, which aria-modal="false" tells the app. */}
+          <ComposerBanner.Body
+            role="dialog"
+            aria-modal="false"
+            aria-label={gt`Agent question`}
+            data-inline-dialog
+            className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5"
+          >
             <div
               role="heading"
               aria-level={3}
