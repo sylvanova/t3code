@@ -35,7 +35,7 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 
 const AT = DateTime.makeUnsafe("2026-03-17T19:30:00.000Z");
 
-async function askQuestion(threadId: ThreadId) {
+async function askQuestion(threadId: ThreadId, multiSelect = false) {
   const requestId = RuntimeRequestId.make("ask-1");
   await act(() =>
     emitThreadEvent(threadId, {
@@ -82,7 +82,7 @@ async function askQuestion(threadId: ThreadId) {
               { label: "Banana", description: "Yellow" },
               { label: "Mango", description: "Orange" },
             ],
-            multiSelect: false,
+            multiSelect,
           },
         ],
       },
@@ -167,4 +167,24 @@ it("a question is one inline dialog", async () => {
   expect(dialog?.querySelector('[role="radio"]')).not.toBeNull();
   expect(dialog?.querySelector('input[aria-label="Something else"]')).not.toBeNull();
 
+});
+
+it("Space ticks answers of a pick-several question without moving on", async () => {
+  const { thread, environment, app } = await openThread("pick-several");
+  using _environment = environment;
+  await using _app = app;
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await askQuestion(thread.id, true);
+  await vi.waitFor(() => expect(document.activeElement).toBe(questionStart()));
+
+  await userEvent.keyboard("{ArrowDown}");
+  await userEvent.keyboard(" ");
+  await userEvent.keyboard("{ArrowDown}");
+  await userEvent.keyboard(" ");
+
+  const boxes = () => Array.from(document.querySelectorAll('[role="checkbox"]'));
+  await vi.waitFor(() =>
+    expect(boxes().map((box) => box.getAttribute("aria-checked"))).toEqual(["true", "true"]),
+  );
+  expect(document.activeElement).toBe(boxes()[1]);
 });
