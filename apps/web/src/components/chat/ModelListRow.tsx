@@ -80,6 +80,12 @@ export const ModelListRow = memo(function ModelListRow(props: {
           {getDisplayModelName(model)}
           {/* The logo is decorative, so name the provider for screen readers. */}
           <span className="sr-only">, {props.providerDisplayName}</span>
+          {/* The star is hidden from screen readers; in Favorites every row is one. */}
+          {props.isFavorite && !props.favoriteStarOnHover ? (
+            <span className="sr-only">
+              , {gt({ context: "a model marked as favorite" })`Favorite`}
+            </span>
+          ) : null}
         </div>
         {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
         {props.subProvider ? (
@@ -105,18 +111,23 @@ export const ModelListRow = memo(function ModelListRow(props: {
       <div className="flex shrink-0 items-center gap-1.5">
         <SharedTooltipTrigger
           render={
+            // Pointer only: keyboard users toggle the highlighted row with the pin shortcut
+            // from the search field, so a star per row never becomes a Tab stop.
             <Button
               size="icon-xs"
               variant="ghost-muted"
+              tabIndex={-1}
+              aria-hidden="true"
+              onPointerDown={(event) => event.stopPropagation()}
+              onPointerUp={(event) => event.stopPropagation()}
+              // Keep focus in the search field.
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseUp={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
                 props.onToggleFavorite(props.instanceId, props.slug);
               }}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-              }}
               disabled={Boolean(props.disabledReason)}
-              aria-label={props.isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
             >
               <StarIcon
                 className={cn(

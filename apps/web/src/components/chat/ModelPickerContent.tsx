@@ -62,6 +62,7 @@ import {
   useToggleEnvironmentModelFavorite,
 } from "~/hooks/useSettings";
 import { announce } from "~/lib/announce";
+import { isProjectPinShortcut } from "../ProjectPinButton";
 import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import { TooltipProvider } from "../ui/tooltip";
@@ -1087,6 +1088,29 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   e.preventDefault();
                   e.stopPropagation();
                   onRequestClose?.();
+                  return;
+                }
+                // As in the project lists, the pin shortcut stars the highlighted row.
+                if (isProjectPinShortcut(e, keybindings)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const highlighted = highlightedModelKeyRef.current
+                    ? parseModelPickerModelKey(highlightedModelKeyRef.current)
+                    : null;
+                  if (
+                    e.repeat ||
+                    !highlighted ||
+                    getModelDisabledReason?.(highlighted.instanceId, highlighted.slug)
+                  )
+                    return;
+                  const wasFavorite = favoritesSet.has(
+                    providerModelKey(highlighted.instanceId, highlighted.slug),
+                  );
+                  toggleFavorite(highlighted.instanceId, highlighted.slug);
+                  announce(
+                    wasFavorite ? gt`Removed from favorites` : gt`Added to favorites`,
+                    "model-picker",
+                  );
                   return;
                 }
                 if (
