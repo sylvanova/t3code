@@ -25,8 +25,25 @@ function clearSpoken() {
   for (const region of regions ?? []) region.textContent = "";
 }
 
+// ariaNotify reaches the screen reader as a platform announcement (AT-SPI Announcement on
+// Linux, a UIA notification on Windows), which is spoken even where live regions are turned
+// off because so many pages misuse them. The live regions remain for engines without it.
+function ariaNotifyOf(target: Document): ((message: string) => void) | null {
+  const notify = (target as Document & { ariaNotify?: (message: string) => void }).ariaNotify;
+  return typeof notify === "function" ? (message) => notify.call(target, message) : null;
+}
+
 function flush() {
   if (!regions || pending.length === 0) return;
+  const notify = ariaNotifyOf(document);
+  if (notify) {
+    clearTimeout(clearTimer);
+    notify(pending.map((entry) => entry.message).join(". "));
+    // A platform announcement cannot be withdrawn, so nothing is left to cancel.
+    spokenSources = [];
+    pending = [];
+    return;
+  }
   clearSpoken();
   // Alternating between two regions lets the same message be spoken twice in a row.
   const [target, other] = regions;

@@ -782,7 +782,8 @@ export function useThreadActions() {
     return deleteResult;
   };
 
-  const unsettleThread = async (target: ScopedThreadRef, restoreUnsettledAt?: string | null) => {
+  // Undo restores through the quiet forms, so it is not also spoken as a new action.
+  const sendUnsettle = async (target: ScopedThreadRef, restoreUnsettledAt?: string | null) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -803,6 +804,12 @@ export function useThreadActions() {
         ...(restoreUnsettledAt === undefined ? {} : { restoreUnsettledAt }),
       },
     });
+  };
+
+  const unsettleThread = async (target: ScopedThreadRef) => {
+    const result = await sendUnsettle(target);
+    if (result._tag === "Success") announce(m(msg("Thread un-settled")));
+    return result;
   };
 
   const setThreadAutoSettle = async (target: ScopedThreadRef, enabled: boolean) => {
@@ -850,7 +857,7 @@ export function useThreadActions() {
 
   const pinThread = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
     const result = await sendPin(target, opts);
-    if (result._tag === "Success") announce(m(msg("Pinned 1 thread")));
+    if (result._tag === "Success") announce(m(msg("Thread pinned")));
     return result;
   };
 
@@ -979,7 +986,7 @@ export function useThreadActions() {
     });
   };
 
-  const unsnoozeThread = async (target: ScopedThreadRef) => {
+  const sendUnsnooze = async (target: ScopedThreadRef) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -995,6 +1002,12 @@ export function useThreadActions() {
       environmentId: target.environmentId,
       input: { threadId: target.threadId, reason: "user" },
     });
+  };
+
+  const unsnoozeThread = async (target: ScopedThreadRef) => {
+    const result = await sendUnsnooze(target);
+    if (result._tag === "Success") announce(m(msg("Thread woken")));
+    return result;
   };
 
   const snoozeThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
@@ -1050,13 +1063,13 @@ export function useThreadActions() {
         }
         switch (step.action) {
           case "unsettle": {
-            const result = await unsettleThread(target, step.restoreUnsettledAt);
+            const result = await sendUnsettle(target, step.restoreUnsettledAt);
             cancelledOnDevice =
               result._tag === "Success" && ThreadUndo.cancelledOnDevice(result.value);
             return result;
           }
           case "unsnooze":
-            return unsnoozeThread(target);
+            return sendUnsnooze(target);
           case "pin":
             return sendPin(target, step.orderKey === undefined ? {} : { orderKey: step.orderKey });
           case "reorderActive":

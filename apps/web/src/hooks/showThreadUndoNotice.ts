@@ -11,8 +11,6 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { m, type MessageResolver } from "../i18n/messages";
 import { shortcutLabelForCommand } from "../keybindings";
 import { announce, cancelAnnouncement } from "../lib/announce";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { primaryServerKeybindingsAtom } from "../state/server";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 
 type UndoOptions = {
@@ -33,35 +31,35 @@ export const useThreadUndoNotice = create<{ notice: UndoNotice | null }>(() => (
 
 const SUMMARY = {
   Settled: ({ count }: { count: number }) =>
-    msg`Settled ${plural(
+    msg`${plural(
       { count },
       {
-        one: part`${{ count }} thread`,
-        other: part`${{ count }} threads`,
+        "=1": "Thread settled",
+        other: part`Settled ${{ count }} threads`,
       },
     )}`,
   Snoozed: ({ count }: { count: number }) =>
-    msg`Snoozed ${plural(
+    msg`${plural(
       { count },
       {
-        one: part`${{ count }} thread`,
-        other: part`${{ count }} threads`,
+        "=1": "Thread snoozed",
+        other: part`Snoozed ${{ count }} threads`,
       },
     )}`,
   Unpinned: ({ count }: { count: number }) =>
-    msg`Unpinned ${plural(
+    msg`${plural(
       { count },
       {
-        one: part`${{ count }} thread`,
-        other: part`${{ count }} threads`,
+        "=1": "Thread unpinned",
+        other: part`Unpinned ${{ count }} threads`,
       },
     )}`,
   Archived: ({ count }: { count: number }) =>
-    msg`Archived ${plural(
+    msg`${plural(
       { count },
       {
-        one: part`${{ count }} thread`,
-        other: part`${{ count }} threads`,
+        "=1": "Thread archived",
+        other: part`Archived ${{ count }} threads`,
       },
     )}`,
   Discarded: ({ count }: { count: number }) =>
@@ -141,8 +139,8 @@ function setNotice(notice: UndoNotice | null) {
   if (summary === announcedSummary) return;
   announcedSummary = summary;
   if (summary) {
-    const label = threadUndoLabel(appAtomRegistry.get(primaryServerKeybindingsAtom));
-    announce(m(msg`${{ summary }}, ${{ label }}`), "thread-undo-notice");
+    // Spoken as what happened only; the visible notice shows the undo shortcut.
+    announce(summary, "thread-undo-notice");
   } else {
     cancelAnnouncement("thread-undo-notice");
   }
