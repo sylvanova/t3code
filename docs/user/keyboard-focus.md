@@ -10,7 +10,7 @@ In a web browser, plain `F6` may focus the browser toolbar. Use `mod+F6` and `mo
 
 ## Switch threads directly
 
-In the desktop app, press `Ctrl+G` from chat to open the thread switcher. It lists loaded threads within the current project scope in the sidebar's groups: Pinned, the project folders (or Active without folders), Working, Snoozed and Settled. Each group is an expandable entry with its thread count. The switcher starts on the current thread and opens its group for that visit if it is collapsed.
+In the desktop app, press `Ctrl+G` from chat to open the thread switcher, a dialog named Threads. It lists loaded threads within the current project scope in the sidebar's groups: Pinned, the project folders (or Active without folders), Working, Snoozed and Settled. Each group is an expandable entry with its thread count. The switcher starts on the current thread and opens its group for that visit if it is collapsed.
 
 - `Up` and `Down`: Move through groups and threads.
 - `Right`: Expands a collapsed group, or moves into an expanded one.

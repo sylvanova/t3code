@@ -276,7 +276,7 @@ export function ThreadSwitcher({
       }}
     >
       <CommandDialogPopup
-        aria-label={gt`Switch thread`}
+        aria-label={gt`Threads`}
         className="flex flex-col overflow-hidden"
         finalFocus={() => {
           if (!chosen.current) return true;
